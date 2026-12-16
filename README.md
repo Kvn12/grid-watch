@@ -1,7 +1,8 @@
 # GridWatch
 
 API pessoal para acompanhar o calendário e os resultados da Fórmula 1.
-A Etapa 1 disponibiliza a verificação de saúde da aplicação e a documentação interativa.
+A API expõe a verificação de saúde. O coletor da OpenF1 já permite consultar
+eventos e sessões pelo Python. A persistência e as rotas de calendário virão depois.
 
 ## Instalação
 
@@ -46,3 +47,30 @@ python -m pytest -v
 Os testes rodam sem servidor externo e sem acesso à internet.
 
 Consulte as [decisões de arquitetura](docs/architecture.md) e o [plano de desenvolvimento](HANDOVER.md).
+
+## Consulta manual à OpenF1
+
+Com a `.venv` ativa, execute em `backend/`. Este exemplo faz duas requisições
+pela internet e mantém os dados em memória.
+
+```bash
+python - <<'PY'
+import asyncio
+import httpx
+from app.collectors.openf1 import OpenF1Client
+
+async def main():
+    async with httpx.AsyncClient() as http:
+        client = OpenF1Client(http)
+        meetings = await client.get_meetings(2026)
+        sessions = await client.get_sessions(2026)
+        print(len(meetings), "eventos e", len(sessions), "sessões")
+        for meeting in meetings:
+            print(meeting["meeting_key"], meeting["meeting_name"], meeting["date_start"])
+
+asyncio.run(main())
+PY
+```
+
+A lista inclui testes de pré-temporada e pode conter eventos cancelados.
+Uma lista vazia pode indicar que a temporada ainda não foi publicada.
