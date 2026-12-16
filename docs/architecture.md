@@ -36,3 +36,25 @@ os campos originais para análise antes da modelagem do banco na Etapa 3.
   Qualifying como Qualifying. A programação precisa também de `session_name`.
 - Os valores de `date_start` e `date_end` observados já incluem o fuso.
   A conversão para Brasília ocorrerá na apresentação, sem somar `gmt_offset`.
+
+## Etapa 3
+
+O GridWatch usa SQLite pelo módulo `sqlite3` do Python. O volume de dados é
+pequeno, com um único coletor e escritas esporádicas. Um arquivo local dispensa
+um serviço adicional. Reavaliar PostgreSQL se houver vários escritores simultâneos.
+
+- `app.calendar` oferece sincronização manual e leitura local em modo somente leitura.
+- `app.services.calendar` obtém as duas respostas antes de iniciar a gravação.
+- `app.database.calendar` cria as tabelas e grava a temporada em uma transação.
+  Uma falha de integridade reverte as alterações da coleta inteira.
+
+A chave de `seasons` é o ano. Cada evento em `meetings` referencia uma temporada,
+e cada sessão em `sessions` referencia um evento. As chaves primárias
+`meeting_key` e `session_key` da OpenF1 permitem atualizar registros sem duplicação.
+O banco rejeita sessões órfãs e a aplicação impede reutilizar chaves entre temporadas.
+
+O banco armazena datas em ISO 8601 com fuso UTC. `last_updated_at` registra a
+última gravação de cada evento e sessão. Em `is_cancelled`, 1 indica cancelamento,
+0 indica ausência de cancelamento e NULL significa informação indisponível.
+Campos opcionais ausentes preservam valores anteriores. Registros omitidos
+pela fonte permanecem no banco, inclusive quando a lista inteira vem vazia.
