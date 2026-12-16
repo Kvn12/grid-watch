@@ -58,3 +58,28 @@ O banco armazena datas em ISO 8601 com fuso UTC. `last_updated_at` registra a
 0 indica ausência de cancelamento e NULL significa informação indisponível.
 Campos opcionais ausentes preservam valores anteriores. Registros omitidos
 pela fonte permanecem no banco, inclusive quando a lista inteira vem vazia.
+
+## Etapa 4
+
+As rotas em `app.api.routes.calendar` consultam o SQLite em modo somente leitura.
+O FastAPI executa os handlers síncronos em threads de trabalho. Cada consulta
+abre e fecha sua própria conexão. O identificador público corresponde à chave
+da OpenF1 armazenada no banco. Consultas HTTP não disparam sincronização.
+
+O serviço identifica GPs pela presença de `Grand Prix` em `meeting_name`,
+sem distinguir maiúsculas de minúsculas. Essa convenção observada nos dados
+de 2026 permite listar GPs antes da publicação das sessões. Se a fonte alterar
+a nomenclatura, o filtro precisará de revisão. Outros eventos continuam
+acessíveis diretamente pela chave.
+
+O GP atual satisfaz `date_start <= agora < date_end`. O próximo é o primeiro
+com `date_start > agora`, mesmo durante outro GP ou na temporada seguinte.
+A seleção usa UTC e exclui cancelamentos confirmados. Os schemas de resposta
+convertem início, fim e última atualização para `America/Sao_Paulo` com
+`zoneinfo`, preservando as regras históricas do fuso.
+
+A rota `/events` lista todos os eventos armazenados e aceita o filtro opcional
+`year`. A rota `/events/next` aplica as mesmas regras temporais e de cancelamento
+de `/calendar/next` a todos os tipos de evento. Assim, uma interface pode mostrar
+o próximo teste de pré-temporada e o próximo GP separadamente. Quando as duas
+respostas tiverem o mesmo `meeting_key`, a interface pode exibir um único cartão.

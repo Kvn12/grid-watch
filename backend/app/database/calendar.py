@@ -1,5 +1,6 @@
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -112,10 +113,16 @@ def save_season(path: Path, year: int, meetings: list[Record], sessions: list[Re
         db.executemany(SESSION_UPSERT, (_row(item, updated) for item in sessions))
 
 
-def read_season(path: Path, year: int) -> tuple[list[Record], list[Record]]:
-    """Lê o calendário local sem criar ou modificar o arquivo."""
+@contextmanager
+def _reader(path: Path) -> Iterator[sqlite3.Connection]:
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
+        yield db
+
+
+def read_season(path: Path, year: int) -> tuple[list[Record], list[Record]]:
+    """Lê o calendário local sem criar ou modificar o arquivo."""
+    with _reader(path) as db:
         db.execute("BEGIN")
         meetings = db.execute(
             "SELECT * FROM meetings WHERE year = ? ORDER BY date_start", (year,)
@@ -125,3 +132,36 @@ def read_season(path: Path, year: int) -> tuple[list[Record], list[Record]]:
                WHERE m.year = ? ORDER BY s.date_start""", (year,)
         )
         return [dict(row) for row in meetings], [dict(row) for row in sessions]
+
+
+def read_meetings(path: Path, year: int | None = None) -> list[Record]:
+    with _reader(path) as db:
+        rows = db.execute(
+            """SELECT * FROM meetings WHERE (? IS NULL OR year = ?)
+               ORDER BY date_start, meeting_key""", (year, year)
+        )
+        return [dict(row) for row in rows]
+
+
+def read_meeting(path: Path, key: int) -> Record | None:
+    with _reader(path) as db:
+        row = db.execute("SELECT * FROM meetings WHERE meeting_key = ?", (key,)).fetchone()
+        return dict(row) if row else None
+
+
+def read_sessions(path: Path, key: int) -> list[Record] | None:
+    with _reader(path) as db:
+        db.execute("BEGIN")
+        if not db.execute("SELECT 1 FROM meetings WHERE meeting_key = ?", (key,)).fetchone():
+            return None
+        rows = db.execute(
+            "SELECT * FROM sessions WHERE meeting_key = ? ORDER BY date_start, session_key",
+            (key,),
+        )
+        return [dict(row) for row in rows]
+
+
+def read_session(path: Path, key: int) -> Record | None:
+    with _reader(path) as db:
+        row = db.execute("SELECT * FROM sessions WHERE session_key = ?", (key,)).fetchone()
+        return dict(row) if row else None
