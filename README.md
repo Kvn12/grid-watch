@@ -1,7 +1,7 @@
 # GridWatch
 
 API pessoal para acompanhar o calendário e os resultados da Fórmula 1.
-A API consulta o calendário e a programação das sessões em SQLite.
+A API consulta o calendário, a programação e os resultados das sessões em SQLite.
 O coletor da OpenF1 atualiza o banco pelo terminal.
 
 ## Instalação
@@ -105,3 +105,55 @@ usar um horário. As rotas `current` e `next` ignoram eventos cancelados.
 Uma temporada sem GPs ou um evento sem sessões retorna `[]`. A API responde
 404 se o recurso individual, GP atual, próximo evento ou próximo GP não existir nos dados
 locais, 422 para parâmetros inválidos e 503 se o banco estiver indisponível.
+
+## Resultados das sessões
+
+Com a `.venv` ativa, execute em `backend/`. Use uma `session_key` do calendário
+local. O exemplo usa a corrida do GP da Austrália de 2026:
+
+```bash
+python -m app.calendar sync 2026
+python -m app.results 11234
+```
+
+Se a temporada já estiver sincronizada, basta executar o segundo comando.
+A coleta manual aceita apenas sessões encerradas de eventos não cancelados.
+Ela consulta os resultados na OpenF1 e, quando há classificação, faz uma segunda
+requisição para identificar os pilotos da sessão. Para atualizar uma classificação, repita o comando.
+A opção `--db` permite usar o mesmo arquivo personalizado da coleta do calendário.
+
+Com o servidor iniciado, consulte `GET /api/v1/sessions/{session_key}/results`:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/sessions/11234/results
+```
+
+A API usa o banco padrão e retorna os pilotos por posição, com os sem posição
+no fim. Uma sessão conhecida
+sem resultados locais retorna `[]`. Uma chave desconhecida retorna 404.
+A consulta HTTP não inicia coleta. Se a fonte ainda não tiver publicado os
+resultados, repita a sincronização manual mais tarde.
+
+Os tempos estão em segundos. Na classificação, `duration` e `gap_to_leader`
+contêm três valores, um por fase, incluindo `null` quando não há tempo.
+Nas corridas, a diferença também pode ser expressa em voltas, como `+1 LAP`.
+Os indicadores `dnf`, `dns` e `dsq` indicam abandono, ausência na largada e
+desclassificação, respectivamente. Pontos indisponíveis aparecem como `null`.
+
+### Identificação dos pilotos
+
+Cada resultado inclui os campos abaixo. Exemplo parcial da sessão 11234:
+
+```json
+{
+  "driver_number": 63,
+  "full_name": "George RUSSELL",
+  "name_acronym": "RUS",
+  "team_name": "Mercedes"
+}
+```
+
+Os três campos de texto podem ser `null`. Para exibição, use o número do piloto
+quando faltar o nome ou a sigla. Para preencher resultados antigos ou tentar
+novamente após uma falha na identificação, repita `python -m app.results 11234`
+com a chave da sessão desejada. A consulta pela API continua disponível offline.

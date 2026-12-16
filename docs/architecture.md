@@ -83,3 +83,40 @@ A rota `/events` lista todos os eventos armazenados e aceita o filtro opcional
 de `/calendar/next` a todos os tipos de evento. Assim, uma interface pode mostrar
 o próximo teste de pré-temporada e o próximo GP separadamente. Quando as duas
 respostas tiverem o mesmo `meeting_key`, a interface pode exibir um único cartão.
+
+## Etapa 5
+
+O comando `app.results` delega a coleta a `app.services.results`, que verifica
+o encerramento da sessão em UTC e os cancelamentos locais antes da requisição.
+O cliente consulta [session_result da OpenF1](https://openf1.org/docs/#session-result)
+com a chave da sessão. A etapa de agendamento fica responsável pelas tentativas
+automáticas futuras.
+
+O schema `SessionResult` valida os campos comuns e aceita tempos escalares,
+listas de três fases, diferenças em voltas e valores nulos conforme o campo.
+A tabela `session_results` usa a chave composta `(session_key, driver_number)`,
+uma referência a `sessions`, posição para ordenação e horário de gravação UTC.
+O JSON original preserva dados adicionais sem expor campos desconhecidos na API.
+A tabela é criada na primeira gravação bem-sucedida, inclusive em bancos anteriores.
+
+A gravação é atômica. Uma lista vazia preserva os dados existentes. O serviço
+rejeita identificadores incompatíveis, pilotos repetidos, ausência de primeiro
+colocado e atualizações que omitam pilotos ou pontos anteriormente publicados.
+O número de participantes varia entre sessões. Na primeira coleta, a presença
+do líder não garante que a fonte já tenha publicado todos os pilotos. Uma nova
+sincronização pode acrescentar pilotos e corrigir posições. A remoção de um
+piloto já publicado exige revisão manual.
+
+### Identificação dos pilotos por sessão
+
+A coleta consulta [drivers da OpenF1](https://openf1.org/docs/#drivers) uma vez
+por classificação não vazia. A lista de inscritos pode incluir pilotos ausentes
+da classificação. Apenas os números com resultado na sessão recebem dados em
+`session_drivers`, na mesma transação de `session_results`. A chave estrangeira
+composta por `session_key` e `driver_number` preserva a equipe de cada sessão.
+
+A leitura combina os resultados com os dados locais de cada piloto. Bancos
+antigos sem a tabela de pilotos continuam legíveis. A próxima sincronização
+com resultados cria a tabela. Campos nulos preservam dados anteriores.
+Falhas na consulta dos pilotos, números duplicados ou chaves incompatíveis
+geram um aviso e permitem salvar a classificação sem atualizar os pilotos.

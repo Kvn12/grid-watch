@@ -7,6 +7,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, Query
 
 from app.database.calendar import DEFAULT_DB, read_meeting, read_meetings, read_session, read_sessions
+from app.database.results import read_results
+from app.schemas.results import ClassifiedDriver
 from app.schemas.calendar import Meeting, Session
 from app.services.calendar import find_event, grand_prix_calendar
 
@@ -100,3 +102,13 @@ def session(session_key: Key):
     if entry is None:
         raise HTTPException(404, "Sessão não encontrada")
     return entry
+
+
+@router.get("/sessions/{session_key}/results", response_model=list[ClassifiedDriver])
+def session_results(session_key: Key):
+    """Classificação local por posição, com pilotos sem posição ao final."""
+    with calendar_access():
+        entries = read_results(DEFAULT_DB, session_key)
+    if entries is None:
+        raise HTTPException(404, "Sessão não encontrada")
+    return entries
