@@ -4,7 +4,20 @@ API pessoal para acompanhar o calendário e os resultados da Fórmula 1.
 A API consulta o calendário, a programação e os resultados das sessões em SQLite.
 O coletor da OpenF1 atualiza o banco pelo terminal.
 
-## Instalação
+## Docker Compose local
+
+Com Docker Engine e Compose v2, execute na raiz:
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+A [API local](http://127.0.0.1:8000/docs) e o agendador compartilham um volume
+SQLite independente do banco do ambiente Python. Veja o [guia de execução local](docs/deployment.md)
+para configurar a porta, verificar os serviços, atualizar, importar dados e restaurar backups.
+
+## Instalação com Python
 
 Com Python 3.12 e suporte a `venv`, execute na raiz do projeto em Bash:
 

@@ -1,31 +1,27 @@
 import argparse
 import asyncio
 import logging
-from contextlib import contextmanager
 from datetime import UTC, datetime
-from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path
-from typing import Iterator
+from time import time
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from app.database.calendar import DEFAULT_DB
 from app.scheduler.jobs import run_cycle
+from app.scheduler.lock import worker_lock
 
 
-@contextmanager
-def worker_lock(path: Path) -> Iterator[None]:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with Path(f"{path}.lock").open("a") as lock:
-        try:
-            flock(lock, LOCK_EX | LOCK_NB)
-        except BlockingIOError as exc:
-            raise SystemExit(f"Já existe um agendador para {path}") from exc
-        yield
+def healthy(path: Path) -> bool:
+    try:
+        return time() - Path(f"{path}.heartbeat").stat().st_mtime < 900
+    except FileNotFoundError:
+        return False
 
 
 def tick(path: Path) -> None:
     asyncio.run(run_cycle(path))
+    Path(f"{path}.heartbeat").touch()
 
 
 def build_scheduler(path: Path) -> BlockingScheduler:
@@ -41,10 +37,15 @@ def build_scheduler(path: Path) -> BlockingScheduler:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Atualizações automáticas do GridWatch")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
-    path = parser.parse_args().db.resolve()
+    parser.add_argument("--health", action="store_true", help="Verifica o último ciclo")
+    args = parser.parse_args()
+    path = args.db.resolve()
+    if args.health:
+        raise SystemExit(0 if healthy(path) else 1)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     with worker_lock(path):
+        Path(f"{path}.heartbeat").unlink(missing_ok=True)
         scheduler = build_scheduler(path)
         try:
             scheduler.start()

@@ -1,0 +1,33 @@
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  init: true
+
+services:
+  api:
+    <<: *backend
+    ports:
+      - "127.0.0.1:${GRIDWATCH_PORT:-8000}:8000"
+    volumes:
+      - data:/opt/gridwatch/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  scheduler:
+    <<: *backend
+    command: ["python", "-m", "app.scheduler"]
+    volumes:
+      - data:/opt/gridwatch/data
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.scheduler", "--health"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 2m
+
+volumes:
+  data:

@@ -147,3 +147,16 @@ para respeitar os [limites gratuitos da OpenF1](https://openf1.org/).
 HTTP 429 suspende as próximas consultas do agendador por pelo menos cinco
 minutos e respeita prazos maiores em `Retry-After`. A pausa persiste no banco.
 A execução contínua no servidor e o reinício automático ficam para a Etapa 7.
+
+## Etapa 7A
+
+O Compose na raiz constrói os dois serviços pelo mesmo Dockerfile em Python
+3.12. Os processos usam UID e GID 10001. O contexto de build inclui apenas
+a aplicação e as dependências de execução. A API lê o volume `data` em modo
+somente leitura e o agendador tem permissão de escrita. A porta publicada
+fica restrita ao loopback IPv4. O agendador não publica portas.
+
+O arquivo de atividade é renovado após cada ciclo do agendador. A verificação
+de saúde não consulta a OpenF1. O módulo `app.backup` usa a API de backup do
+SQLite e transfere dados pela entrada ou saída padrão. A recuperação adquire
+o mesmo bloqueio exclusivo do agendador. Veja [operação local](deployment.md).
