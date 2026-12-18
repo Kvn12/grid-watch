@@ -157,3 +157,32 @@ Os três campos de texto podem ser `null`. Para exibição, use o número do pil
 quando faltar o nome ou a sigla. Para preencher resultados antigos ou tentar
 novamente após uma falha na identificação, repita `python -m app.results 11234`
 com a chave da sessão desejada. A consulta pela API continua disponível offline.
+
+## Atualizações automáticas
+
+Em Linux, abra outro terminal na raiz do projeto. Mantenha o agendador em
+execução junto com a API. Atualize as dependências ao instalar a Etapa 6:
+
+```bash
+source .venv/bin/activate
+python -m pip install -r backend/requirements-dev.txt
+cd backend
+python -m app.scheduler
+```
+
+O agendador usa o mesmo banco padrão da API e pode criar o calendário do zero.
+O Uvicorn não inicia o agendador. Para usar um banco separado, informe
+`--db /caminho/calendario.sqlite3`. Para encerrar, pressione Ctrl+C.
+
+- A primeira verificação ocorre ao iniciar e as seguintes a cada cinco minutos.
+- A temporada atual é sincronizada uma vez por dia pelo horário de Brasília.
+- O agendador consulta resultados a partir de 30 minutos após o fim previsto
+  da sessão. Ele ignora cancelamentos e sessões com resultados locais.
+- Falhas e respostas sem resultados geram novas tentativas após 30 minutos,
+  uma hora, duas horas e assim por diante, até o máximo de 24 horas por intervalo.
+- Os logs no terminal mostram atualizações, falhas e novas tentativas.
+
+O agendador verifica todas as temporadas armazenadas. Se já houver classificação
+local, use `python -m app.results CHAVE` para buscar correções ou preencher nomes
+ausentes. Substitua `CHAVE` pelo número da sessão. Consultas manuais compartilham
+a cota externa com o agendador e não passam pelo controle de frequência dele.

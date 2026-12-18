@@ -120,3 +120,30 @@ antigos sem a tabela de pilotos continuam legíveis. A próxima sincronização
 com resultados cria a tabela. Campos nulos preservam dados anteriores.
 Falhas na consulta dos pilotos, números duplicados ou chaves incompatíveis
 geram um aviso e permitem salvar a classificação sem atualizar os pilotos.
+
+## Etapa 6
+
+O processo `python -m app.scheduler` usa APScheduler 3 em modo bloqueante.
+Um único trabalho periódico executa o calendário e as classificações em sequência.
+Com `max_instances=1` e `coalesce=True`, ciclos atrasados não geram uma fila de
+execuções simultâneas. Um bloqueio exclusivo com `flock` no arquivo `.lock`
+ao lado do banco impede dois agendadores locais para o mesmo caminho.
+O sistema libera o bloqueio ao fechar o processo. O arquivo pode permanecer.
+
+A tabela `sync_schedule` registra prazos em segundos Unix e contadores de falhas.
+Reiniciar o processo preserva o próximo horário de coleta. Após sincronização
+bem-sucedida, o calendário volta a ser elegível à meia-noite em Brasília.
+Uma resposta válida sem eventos não apaga o histórico. Falhas são reagendadas
+com espera exponencial de 30 minutos até 24 horas.
+
+Cada ciclo considera até dez sessões elegíveis de todas as temporadas locais.
+Novas sessões têm prioridade, da mais recente para a mais antiga. As demais
+seguem o prazo da nova tentativa. A existência de resultados em SQLite encerra
+a coleta automática da sessão, inclusive após importação manual. Uma primeira
+classificação parcial ou sem pilotos identificados exige nova coleta manual.
+
+O cliente HTTP do agendador espaça requisições por pelo menos 2,1 segundos
+para respeitar os [limites gratuitos da OpenF1](https://openf1.org/).
+HTTP 429 suspende as próximas consultas do agendador por pelo menos cinco
+minutos e respeita prazos maiores em `Retry-After`. A pausa persiste no banco.
+A execução contínua no servidor e o reinício automático ficam para a Etapa 7.
